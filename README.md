@@ -8,7 +8,7 @@ Built as a portfolio project for Forward Deployed Engineer roles (also Backend /
 milestone ships a walkthrough that explains each file, the design choices and the alternatives,
 so the code stays interview-explainable.
 
-> **Status:** M2 (connectors + raw payloads). Later milestones are listed below. Numbers in
+> **Status:** M3 (mapping + quarantine). Later milestones are listed below. Numbers in
 > future results tables will be measured, not invented.
 
 ## Quick start (M2)
@@ -75,6 +75,16 @@ uv run pytest
 uv run ruff check .
 ```
 
+After a sync, load a mapping and validate:
+
+```bash
+curl -s -X PUT localhost:8000/connections/1/mapping -H 'content-type: application/json' \
+  -d "{\"config\": $(cat mappings/acme.json)}"
+curl -s -X POST localhost:8000/connections/1/map
+curl -s localhost:8000/connections/1/canonical
+curl -s localhost:8000/connections/1/quarantine
+```
+
 ## What M2 delivers
 
 | Piece | What it is |
@@ -93,8 +103,8 @@ M1 pieces (canonical schema, synthetic generator, tenants/connections) are uncha
 | | Scope | Walkthrough |
 |---|---|---|
 | M1 | Repo skeleton, Compose + Postgres, tenant/connection model + migrations, canonical schema, synthetic messy-data generator | [M1](docs/WALKTHROUGH_M1.md) |
-| **M2** | Connectors behind one interface: REST (pagination, rate limits, retries), CSV upload, SFTP; record raw payloads | [M2](docs/WALKTHROUGH_M2.md) |
-| M3 | Per-tenant declarative mappings, validation against canonical schema, quarantine table for bad records | — |
+| M2 | Connectors behind one interface: REST (pagination, rate limits, retries), CSV upload, SFTP; record raw payloads | [M2](docs/WALKTHROUGH_M2.md) |
+| **M3** | Per-tenant declarative mappings, validation against canonical schema, quarantine table for bad records | [M3](docs/WALKTHROUGH_M3.md) |
 | M4 | API-key/JWT auth, strict tenant isolation, encrypted/out-of-band secrets, audit log | — |
 | M5 | Signed webhooks (HMAC + timestamp), idempotent processing, scheduled/manual syncs, incremental cursors | — |
 | M6 | React + TypeScript admin UI: tenants, mappings + preview, sync runs, quarantine, reprocess | — |
@@ -111,6 +121,8 @@ paramiko · Docker Compose (Postgres + SFTP) · pytest · ruff
 ```
 src/cip/canonical.py           Canonical customer/order/transaction models + normalizers
 src/cip/connectors/            REST, CSV, SFTP connectors + retry helper
+src/cip/mapping.py             Declarative maps, canonical validation, quarantine
+mappings/                      Sample maps for the three synthetic tenants
 src/cip/ingest.py              Fetch via connector, store raw payloads
 src/cip/demo/source.py         Local paginated REST stand-in for Acme
 src/cip/db.py                  Tenants, connections, sync runs, raw payloads
@@ -120,6 +132,7 @@ alembic/                       Database migrations
 docker-compose.yml             Postgres 16 + SFTP
 docs/WALKTHROUGH_M1.md         M1 design notes
 docs/WALKTHROUGH_M2.md         M2 design notes
+docs/WALKTHROUGH_M3.md         M3 design notes
 ```
 
 ## Data and license

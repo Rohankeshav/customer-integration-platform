@@ -15,6 +15,7 @@ Endpoints in M2:
 from fastapi import FastAPI
 from sqlalchemy.orm import Session, sessionmaker
 
+from cip.api.mappings import router as mappings_router
 from cip.api.syncs import router as syncs_router
 from cip.api.tenants import router as tenants_router
 from cip.db import make_engine, make_session_factory
@@ -30,7 +31,7 @@ def create_app(
     app = FastAPI(
         title="cip",
         description="Multi-tenant customer data integration platform.",
-        version="0.2.0",
+        version="0.3.0",
     )
     app.state.settings = settings
     app.state.session_factory = session_factory or make_session_factory(
@@ -38,6 +39,7 @@ def create_app(
     )
     app.include_router(tenants_router)
     app.include_router(syncs_router)
+    app.include_router(mappings_router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
