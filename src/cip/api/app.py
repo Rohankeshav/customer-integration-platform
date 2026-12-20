@@ -13,6 +13,7 @@ Endpoints in M2:
 """
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 
 from cip.api.mappings import router as mappings_router
@@ -32,7 +33,14 @@ def create_app(
     app = FastAPI(
         title="cip",
         description="Multi-tenant customer data integration platform.",
-        version="0.5.0",
+        version="0.6.0",
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
     app.state.settings = settings
     app.state.session_factory = session_factory or make_session_factory(
