@@ -75,11 +75,14 @@ class RestConnector:
         *,
         client: httpx.Client | None = None,
         sleeper=None,
+        start_cursor: str | None = None,
     ) -> None:
         self.config = RestConfig.model_validate(config)
         self._client = client
         self._owns_client = client is None
         self._sleeper = sleeper
+        self._start_cursor = start_cursor
+        self.last_cursor: str | None = start_cursor
 
     def fetch(self) -> Iterator[RawRecord]:
         client = self._client or httpx.Client(
@@ -187,7 +190,7 @@ class RestConnector:
     def _fetch_cursor(
         self, client: httpx.Client, entity_type: str, resource: RestResource
     ) -> Iterator[RawRecord]:
-        cursor: str | None = None
+        cursor: str | None = self._start_cursor
         seen: set[str] = set()
         while True:
             params: dict[str, Any] = {resource.page_size_param: self.config.page_size}
@@ -209,5 +212,6 @@ class RestConnector:
                 raise ConnectorError(f"REST {resource.path} repeated cursor {next_cursor!r}")
             seen.add(next_cursor)
             cursor = next_cursor
+            self.last_cursor = next_cursor
             if not items:
                 return

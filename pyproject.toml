@@ -21,6 +21,7 @@ dependencies = [
 cip-api = "cip.api.app:main"
 cip-generate-synthetic = "cip.synthetic.generate:main"
 cip-demo-source = "cip.demo.source:main"
+cip-worker = "cip.worker:main"
 
 [dependency-groups]
 dev = [

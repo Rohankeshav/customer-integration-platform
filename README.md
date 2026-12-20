@@ -8,7 +8,7 @@ Built as a portfolio project for Forward Deployed Engineer roles (also Backend /
 milestone ships a walkthrough that explains each file, the design choices and the alternatives,
 so the code stays interview-explainable.
 
-> **Status:** M4 (auth, isolation, secrets, audit). Later milestones are listed below. Numbers in
+> **Status:** M5 (webhooks, schedules, cursors). Later milestones are listed below. Numbers in
 > future results tables will be measured, not invented.
 
 ## Quick start (M2)
@@ -107,8 +107,8 @@ M1 pieces (canonical schema, synthetic generator, tenants/connections) are uncha
 | M1 | Repo skeleton, Compose + Postgres, tenant/connection model + migrations, canonical schema, synthetic messy-data generator | [M1](docs/WALKTHROUGH_M1.md) |
 | M2 | Connectors behind one interface: REST (pagination, rate limits, retries), CSV upload, SFTP; record raw payloads | [M2](docs/WALKTHROUGH_M2.md) |
 | M3 | Per-tenant declarative mappings, validation against canonical schema, quarantine table for bad records | [M3](docs/WALKTHROUGH_M3.md) |
-| **M4** | API-key auth, strict tenant isolation, encrypted secrets, audit log | [M4](docs/WALKTHROUGH_M4.md) |
-| M5 | Signed webhooks (HMAC + timestamp), idempotent processing, scheduled/manual syncs, incremental cursors | — |
+| M4 | API-key auth, strict tenant isolation, encrypted secrets, audit log | [M4](docs/WALKTHROUGH_M4.md) |
+| **M5** | Signed webhooks (HMAC + timestamp), idempotent processing, scheduled/manual syncs, incremental cursors | [M5](docs/WALKTHROUGH_M5.md) |
 | M6 | React + TypeScript admin UI: tenants, mappings + preview, sync runs, quarantine, reprocess | — |
 | M7 | Unit/integration/contract tests, GitHub Actions, honest measurements with machine spec | — |
 | M8 | Portfolio README results table, customer-onboarding guide, interview prep with measured numbers only | — |
@@ -136,6 +136,7 @@ docs/WALKTHROUGH_M1.md         M1 design notes
 docs/WALKTHROUGH_M2.md         M2 design notes
 docs/WALKTHROUGH_M3.md         M3 design notes
 docs/WALKTHROUGH_M4.md         M4 design notes
+docs/WALKTHROUGH_M5.md         M5 design notes
 ```
 
 ## Data and license
