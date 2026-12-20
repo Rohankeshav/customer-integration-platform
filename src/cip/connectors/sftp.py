@@ -83,9 +83,16 @@ class ParamikoSftpClient:
 
 
 class SftpConnector:
-    def __init__(self, config: dict[str, Any], *, client: SftpClient | None = None) -> None:
+    def __init__(
+        self,
+        config: dict[str, Any],
+        *,
+        client: SftpClient | None = None,
+        password: str | None = None,
+    ) -> None:
         self.config = SftpConfig.model_validate(config)
         self._client = client
+        self._password = password
 
     def fetch(self) -> Iterator[RawRecord]:
         client = self._client or self._connect()
@@ -119,7 +126,7 @@ class SftpConnector:
                 client.close()
 
     def _connect(self) -> SftpClient:
-        password = os.environ.get(self.config.password_env, "")
+        password = self._password or os.environ.get(self.config.password_env, "")
         if not password:
             raise ConnectorError(
                 f"SFTP password env var {self.config.password_env} is not set "

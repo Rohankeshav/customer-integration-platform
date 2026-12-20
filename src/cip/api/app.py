@@ -31,7 +31,7 @@ def create_app(
     app = FastAPI(
         title="cip",
         description="Multi-tenant customer data integration platform.",
-        version="0.3.0",
+        version="0.4.0",
     )
     app.state.settings = settings
     app.state.session_factory = session_factory or make_session_factory(
