@@ -1,8 +1,10 @@
 """Database tables and connection setup (SQLAlchemy 2.0 ORM).
 
-M1 tables:
+Tables:
   - `tenants`: one row per customer of the platform
   - `connections`: one data source belonging to a tenant (REST, CSV, SFTP, webhook)
+  - `sync_runs`: one pull (or later, webhook batch) against a connection
+  - `raw_payloads`: the source records exactly as fetched, before mapping
 
 The schema itself is created and changed by Alembic migrations (`alembic/versions/`),
 never by the app at startup.
@@ -118,6 +120,71 @@ class Connection(Base):
     )
 
     tenant: Mapped[Tenant] = relationship(back_populates="connections")
+    sync_runs: Mapped[list["SyncRun"]] = relationship(
+        back_populates="connection", cascade="all, delete-orphan"
+    )
+    raw_payloads: Mapped[list["RawPayload"]] = relationship(
+        back_populates="connection", cascade="all, delete-orphan"
+    )
+
+
+class SyncRunStatus(enum.StrEnum):
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+class SyncRun(Base):
+    """One fetch against a connection. Mapping (M3) reads the raw payloads this run stored."""
+
+    __tablename__ = "sync_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), default=SyncRunStatus.RUNNING.value)
+    trigger: Mapped[str] = mapped_column(String(32), default="manual")
+    records_fetched: Mapped[int] = mapped_column(default=0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    connection: Mapped[Connection] = relationship(back_populates="sync_runs")
+    raw_payloads: Mapped[list["RawPayload"]] = relationship(back_populates="sync_run")
+
+
+class RawPayload(Base):
+    """One source record, stored exactly as the connector received it.
+
+    Mapping and quarantine (M3) read from this table. Keeping the raw payload means a
+    mapping bug can be fixed and re-run without calling the customer's API again.
+    """
+
+    __tablename__ = "raw_payloads"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), index=True
+    )
+    sync_run_id: Mapped[int] = mapped_column(
+        ForeignKey("sync_runs.id", ondelete="CASCADE"), index=True
+    )
+    entity_type: Mapped[str] = mapped_column(String(32), index=True)
+    source_record_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    content_sha256: Mapped[str] = mapped_column(String(64), index=True)
+    filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    fetched_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    connection: Mapped[Connection] = relationship(back_populates="raw_payloads")
+    sync_run: Mapped[SyncRun] = relationship(back_populates="raw_payloads")
 
 
 def make_engine(url: str) -> Engine:
