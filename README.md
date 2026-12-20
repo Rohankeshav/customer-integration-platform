@@ -8,8 +8,8 @@ Built as a portfolio project for Forward Deployed Engineer roles (also Backend /
 milestone ships a walkthrough that explains each file, the design choices and the alternatives,
 so the code stays interview-explainable.
 
-> **Status:** M6 (admin UI). Later milestones are listed below. Numbers in
-> future results tables will be measured, not invented.
+> **Status:** M7 (tests, CI, measurements). Later milestones are listed below.
+> Numbers in `docs/MEASUREMENTS.md` were measured on the machine named there.
 
 ## Quick start (M2)
 
@@ -78,6 +78,16 @@ Tests:
 ```bash
 uv run pytest
 uv run ruff check .
+# Postgres integration tests (optional locally; required in CI)
+TEST_DATABASE_URL=postgresql+psycopg://cip:cip@localhost:5432/cip_test uv run pytest
+cd frontend && npm test && npm run build
+```
+
+Measurements (writes `docs/MEASUREMENTS.md`):
+
+```bash
+TEST_DATABASE_URL=postgresql+psycopg://cip:cip@localhost:5432/cip_test \
+  uv run python scripts/measure.py
 ```
 
 After a sync, load a mapping and validate:
@@ -112,8 +122,8 @@ M1 pieces (canonical schema, synthetic generator, tenants/connections) are uncha
 | M3 | Per-tenant declarative mappings, validation against canonical schema, quarantine table for bad records | [M3](docs/WALKTHROUGH_M3.md) |
 | M4 | API-key auth, strict tenant isolation, encrypted secrets, audit log | [M4](docs/WALKTHROUGH_M4.md) |
 | M5 | Signed webhooks (HMAC + timestamp), idempotent processing, scheduled/manual syncs, incremental cursors | [M5](docs/WALKTHROUGH_M5.md) |
-| **M6** | React + TypeScript admin UI: tenants, mappings + preview, sync runs, quarantine, reprocess | [M6](docs/WALKTHROUGH_M6.md) |
-| M7 | Unit/integration/contract tests, GitHub Actions, honest measurements with machine spec | — |
+| M6 | React + TypeScript admin UI: tenants, mappings + preview, sync runs, quarantine, reprocess | [M6](docs/WALKTHROUGH_M6.md) |
+| **M7** | Unit/integration/contract tests, GitHub Actions, honest measurements with machine spec | [M7](docs/WALKTHROUGH_M7.md) |
 | M8 | Portfolio README results table, customer-onboarding guide, interview prep with measured numbers only | — |
 
 ## Tech stack
@@ -141,6 +151,10 @@ docs/WALKTHROUGH_M3.md         M3 design notes
 docs/WALKTHROUGH_M4.md         M4 design notes
 docs/WALKTHROUGH_M5.md         M5 design notes
 docs/WALKTHROUGH_M6.md         M6 design notes
+docs/WALKTHROUGH_M7.md         M7 design notes
+docs/MEASUREMENTS.md           Recorded M7 measurements
+scripts/measure.py             Reproducible measurement runner
+.github/workflows/ci.yml       Ruff, pytest (Postgres + SFTP), frontend tests
 frontend/                      React + TypeScript admin UI
 ```
 
