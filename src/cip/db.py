@@ -1,0 +1,143 @@
+"""Database tables and connection setup (SQLAlchemy 2.0 ORM).
+
+M1 tables:
+  - `tenants`: one row per customer of the platform
+  - `connections`: one data source belonging to a tenant (REST, CSV, SFTP, webhook)
+
+The schema itself is created and changed by Alembic migrations (`alembic/versions/`),
+never by the app at startup.
+
+The same code runs on Postgres (Docker, production) and SQLite (local runs, fast tests).
+`JSON().with_variant(JSONB, "postgresql")` uses Postgres' binary JSON type when available.
+
+Secrets for customer credentials are *not* stored here in M1. Connection `config` holds
+non-secret settings only (base URL, path patterns, pagination keys). Credential handling
+arrives in M4.
+"""
+
+import datetime as dt
+import enum
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    create_engine,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+    sessionmaker,
+)
+from sqlalchemy.pool import StaticPool
+
+JsonType = JSON().with_variant(JSONB(), "postgresql")
+
+
+class ConnectorType(enum.StrEnum):
+    """How we pull (or receive) data for a connection.
+
+    Stored as plain strings in the database so adding a type does not need a migration
+    that alters an enum type (Postgres enum alterations are awkward).
+    """
+
+    REST = "rest"
+    CSV = "csv"
+    SFTP = "sftp"
+    WEBHOOK = "webhook"
+
+
+class ConnectionStatus(enum.StrEnum):
+    ACTIVE = "active"
+    DISABLED = "disabled"
+    ERROR = "error"
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Tenant(Base):
+    """A customer of the platform. All other rows hang off this via tenant_id."""
+
+    __tablename__ = "tenants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Stable URL/API key: "acme-corp". Unique so we can look tenants up without exposing ids.
+    slug: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    # Free-form notes for the onboarding engineer; not used by the sync pipeline.
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    connections: Mapped[list["Connection"]] = relationship(
+        back_populates="tenant", cascade="all, delete-orphan"
+    )
+
+
+class Connection(Base):
+    """One data source for a tenant (e.g. their CRM REST API, or an SFTP drop folder)."""
+
+    __tablename__ = "connections"
+    __table_args__ = (
+        # A tenant cannot have two connections with the same display name.
+        UniqueConstraint("tenant_id", "name", name="uq_connections_tenant_name"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    connector_type: Mapped[str] = mapped_column(String(32), index=True)
+    status: Mapped[str] = mapped_column(String(32), default=ConnectionStatus.ACTIVE.value)
+    # Non-secret connector settings: base_url, path_glob, page_size, etc.
+    # Shape depends on connector_type; validated in the connector layer (M2).
+    config: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    tenant: Mapped[Tenant] = relationship(back_populates="connections")
+
+
+def make_engine(url: str) -> Engine:
+    if url == "sqlite://":
+        # An in-memory SQLite database exists per connection; StaticPool shares one
+        # connection so every session (and thread) sees the same tables. Used by tests.
+        return create_engine(url, connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    if url.startswith("sqlite:///"):
+        Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+        return create_engine(url, connect_args={"check_same_thread": False})
+    # pool_pre_ping: check a pooled connection is alive before using it, so a database
+    # restart does not surface as an error on the next request.
+    return create_engine(url, pool_pre_ping=True)
+
+
+def make_session_factory(engine: Engine) -> sessionmaker[Session]:
+    return sessionmaker(bind=engine, expire_on_commit=False)
+
+
+def session_scope(factory: sessionmaker[Session]) -> Iterator[Session]:
+    """One session per request; FastAPI closes it when the request ends."""
+    with factory() as session:
+        yield session
