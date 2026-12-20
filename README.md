@@ -8,10 +8,30 @@ Built as a portfolio project for Forward Deployed Engineer roles (also Backend /
 milestone ships a walkthrough that explains each file, the design choices and the alternatives,
 so the code stays interview-explainable.
 
-> **Status:** M7 (tests, CI, measurements). Later milestones are listed below.
-> Numbers in `docs/MEASUREMENTS.md` were measured on the machine named there.
+The data is **synthetic**. There are no real customers or users. Results below were measured
+once on the machine named in the table; they are not production SLAs.
 
-## Quick start (M2)
+## Results
+
+Recorded 2026-12-20T18:47:39Z (UTC) by `scripts/measure.py`. Full notes:
+[docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
+
+| Measurement | Result |
+|---|---|
+| Machine | Linux 6.12.120+ x86_64, Intel Xeon, 4 logical CPUs, 15.63 GiB MemTotal, Python 3.12.3, Postgres |
+| Seed-42 Globex CSV sync+map | 231 records in 0.257315 s (53864.034864 records/min) |
+| 5000 valid synthetic customer rows, sync+map | 4.997303 s (60032.378884 records/min) |
+| Bad records on seed-42 Acme+Globex+Initech | 14 quarantined of 578 raw (share 0.024221) |
+| Quarantine rows with a reason | 14 / 14 (share 1.000000) |
+| Injected generator defects quarantined | 14 / 14 (share 1.000000) |
+| Scripted onboarding of synthetic Acme REST | 6 API steps, 0.373361 s |
+| Webhook duplicates | 5 identical deliveries: 1 accepted, 4 duplicate, 1 raw payload stored |
+
+Rates use FastAPI TestClient wall time, including API and Postgres work. The REST onboarding
+sync also called the local demo source over HTTP. Re-run the script on another machine rather
+than treating these figures as portable.
+
+## Quick start
 
 ```bash
 git clone https://github.com/Rohankeshav/customer-integration-platform
@@ -34,15 +54,17 @@ uv run cip-api
 cd frontend && npm install && npm run dev
 ```
 
-Create a tenant, attach a REST connection pointed at the demo source, then sync:
+Create a tenant, attach a REST connection pointed at the demo source, then sync.
+Tenant create needs the admin key; later calls use the returned `api_key`.
+The customer-engineer checklist is in [docs/CUSTOMER_ONBOARDING.md](docs/CUSTOMER_ONBOARDING.md).
 
 ```bash
-# Tenant create needs the admin key; later calls use the returned api_key.
 curl -s -X POST localhost:8000/tenants -H 'content-type: application/json' \
   -H "X-Admin-Key: $CIP_ADMIN_KEY" \
   -d '{"slug":"acme","name":"Acme CRM"}'
 
 curl -s -X POST localhost:8000/tenants/acme/connections -H 'content-type: application/json' \
+  -H "Authorization: Bearer $API_KEY" \
   -d '{
     "name": "crm rest",
     "connector_type": "rest",
@@ -57,21 +79,23 @@ curl -s -X POST localhost:8000/tenants/acme/connections -H 'content-type: applic
     }
   }'
 
-curl -s -X POST localhost:8000/connections/1/sync
-curl -s localhost:8000/connections/1/raw-payloads
+curl -s -X POST localhost:8000/connections/1/sync -H "Authorization: Bearer $API_KEY"
+curl -s localhost:8000/connections/1/raw-payloads -H "Authorization: Bearer $API_KEY"
 ```
 
 CSV upload:
 
 ```bash
 curl -s -X POST localhost:8000/tenants/globex/connections -H 'content-type: application/json' \
+  -H "Authorization: Bearer $API_KEY" \
   -d '{"name":"billing csv","connector_type":"csv","config":{}}'
 curl -s -X POST localhost:8000/connections/2/uploads \
+  -H "Authorization: Bearer $API_KEY" \
   -F 'files=@data/synthetic/globex/customers.csv'
 ```
 
-SFTP (Compose): user `cip`, password `cip`, port `2222`. Put the password in
-`CIP_SFTP_PASSWORD`, not in connection config.
+SFTP (Compose): user `cip`, password `cip`, port `2222`. Store the password as
+connection secret `sftp_password`, or set `CIP_SFTP_PASSWORD` for the local demo.
 
 Tests:
 
@@ -94,24 +118,23 @@ After a sync, load a mapping and validate:
 
 ```bash
 curl -s -X PUT localhost:8000/connections/1/mapping -H 'content-type: application/json' \
+  -H "Authorization: Bearer $API_KEY" \
   -d "{\"config\": $(cat mappings/acme.json)}"
-curl -s -X POST localhost:8000/connections/1/map
-curl -s localhost:8000/connections/1/canonical
-curl -s localhost:8000/connections/1/quarantine
+curl -s -X POST localhost:8000/connections/1/map -H "Authorization: Bearer $API_KEY"
+curl -s localhost:8000/connections/1/canonical -H "Authorization: Bearer $API_KEY"
+curl -s localhost:8000/connections/1/quarantine -H "Authorization: Bearer $API_KEY"
 ```
 
-## What M2 delivers
+## What it does
 
 | Piece | What it is |
 |---|---|
-| Connector interface | `fetch()` → `RawRecord` for REST, CSV, SFTP |
-| REST | Page/cursor pagination, 429/`Retry-After`, retries with jittered backoff |
-| CSV | Local paths or multipart upload |
-| SFTP | Docker `atmoz/sftp`, password from env |
-| Storage | `sync_runs` + `raw_payloads` (source JSON unchanged) |
-| Demo source | Paginated Acme API with injectable 500/429 |
-
-M1 pieces (canonical schema, synthetic generator, tenants/connections) are unchanged.
+| Canonical schema | Customers, orders, transactions with shared date, money, email, and status normalizers |
+| Connectors | REST (pagination, rate limits, retries), CSV upload, SFTP; raw payloads stored unchanged |
+| Mapping | Per-connection declarative maps, canonical validation, quarantine with a reason |
+| Security | Hashed API keys, tenant isolation (cross-tenant reads return 404), Fernet secrets, audit log |
+| Sync | Manual and scheduled pulls, incremental REST cursors, HMAC webhooks with duplicate `event_id` handling |
+| Admin UI | React + TypeScript: tenants, mapping preview, sync runs, quarantine, reprocess |
 
 ## Milestones
 
@@ -123,13 +146,15 @@ M1 pieces (canonical schema, synthetic generator, tenants/connections) are uncha
 | M4 | API-key auth, strict tenant isolation, encrypted secrets, audit log | [M4](docs/WALKTHROUGH_M4.md) |
 | M5 | Signed webhooks (HMAC + timestamp), idempotent processing, scheduled/manual syncs, incremental cursors | [M5](docs/WALKTHROUGH_M5.md) |
 | M6 | React + TypeScript admin UI: tenants, mappings + preview, sync runs, quarantine, reprocess | [M6](docs/WALKTHROUGH_M6.md) |
-| **M7** | Unit/integration/contract tests, GitHub Actions, honest measurements with machine spec | [M7](docs/WALKTHROUGH_M7.md) |
-| M8 | Portfolio README results table, customer-onboarding guide, interview prep with measured numbers only | — |
+| M7 | Unit/integration/contract tests, GitHub Actions, honest measurements with machine spec | [M7](docs/WALKTHROUGH_M7.md) |
+| M8 | Portfolio README results table, customer-onboarding guide, interview prep with measured numbers only | [M8](docs/WALKTHROUGH_M8.md) |
+
+Interview notes: [docs/INTERVIEW_PREP.md](docs/INTERVIEW_PREP.md).
 
 ## Tech stack
 
 Python 3.12 · uv · FastAPI · Pydantic v2 · Postgres 16 · SQLAlchemy 2.0 + Alembic · httpx ·
-paramiko · Docker Compose (Postgres + SFTP) · pytest · ruff
+paramiko · Docker Compose (Postgres + SFTP) · React + TypeScript · pytest · ruff · GitHub Actions
 
 ## Layout
 
@@ -141,21 +166,18 @@ mappings/                      Sample maps for the three synthetic tenants
 src/cip/ingest.py              Fetch via connector, store raw payloads
 src/cip/demo/source.py         Local paginated REST stand-in for Acme
 src/cip/db.py                  Tenants, connections, sync runs, raw payloads
-src/cip/api/                   FastAPI: tenants, connections, sync, upload
+src/cip/api/                   FastAPI: tenants, connections, sync, upload, webhooks
 src/cip/synthetic/             Seeded messy-data generator
+src/cip/worker.py              Scheduled sync poll loop
 alembic/                       Database migrations
 docker-compose.yml             Postgres 16 + SFTP
-docs/WALKTHROUGH_M1.md         M1 design notes
-docs/WALKTHROUGH_M2.md         M2 design notes
-docs/WALKTHROUGH_M3.md         M3 design notes
-docs/WALKTHROUGH_M4.md         M4 design notes
-docs/WALKTHROUGH_M5.md         M5 design notes
-docs/WALKTHROUGH_M6.md         M6 design notes
-docs/WALKTHROUGH_M7.md         M7 design notes
-docs/MEASUREMENTS.md           Recorded M7 measurements
-scripts/measure.py             Reproducible measurement runner
-.github/workflows/ci.yml       Ruff, pytest (Postgres + SFTP), frontend tests
 frontend/                      React + TypeScript admin UI
+scripts/measure.py             Reproducible measurement runner
+docs/MEASUREMENTS.md           Recorded measurements
+docs/CUSTOMER_ONBOARDING.md    Customer-engineer onboarding guide
+docs/INTERVIEW_PREP.md         Resume bullets and interview notes
+docs/WALKTHROUGH_M1.md … M8    Per-milestone design notes
+.github/workflows/ci.yml       Ruff, pytest (Postgres + SFTP), frontend tests
 ```
 
 ## Data and license
