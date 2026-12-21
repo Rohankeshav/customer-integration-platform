@@ -5,6 +5,9 @@ Tables:
   - `connections`: one data source belonging to a tenant (REST, CSV, SFTP, webhook)
   - `sync_runs`: one pull (or later, webhook batch) against a connection
   - `raw_payloads`: the source records exactly as fetched, before mapping
+  - `mapping_configs`: per-connection declarative field maps
+  - `canonical_records`: validated customers / orders / transactions
+  - `quarantine_records`: rows that failed mapping or validation, with the reason
 
 The schema itself is created and changed by Alembic migrations (`alembic/versions/`),
 never by the app at startup.
@@ -185,6 +188,76 @@ class RawPayload(Base):
 
     connection: Mapped[Connection] = relationship(back_populates="raw_payloads")
     sync_run: Mapped[SyncRun] = relationship(back_populates="raw_payloads")
+
+
+class MappingConfig(Base):
+    """Declarative map from one connection's source fields to the canonical schema."""
+
+    __tablename__ = "mapping_configs"
+    __table_args__ = (
+        UniqueConstraint("connection_id", name="uq_mapping_configs_connection_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), index=True
+    )
+    # {entity_type: {canonical_field: source_field | {source, value_map, transform, default}}}
+    config: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class CanonicalRecord(Base):
+    """One validated canonical customer, order, or transaction."""
+
+    __tablename__ = "canonical_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "entity_type",
+            "external_id",
+            name="uq_canonical_tenant_entity_external",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), index=True
+    )
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payloads.id", ondelete="SET NULL"), nullable=True
+    )
+    entity_type: Mapped[str] = mapped_column(String(32), index=True)
+    external_id: Mapped[str] = mapped_column(String(128), index=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class QuarantineRecord(Base):
+    """A raw payload that could not be mapped or validated, with the reason."""
+
+    __tablename__ = "quarantine_records"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), index=True
+    )
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id", ondelete="CASCADE"), index=True
+    )
+    entity_type: Mapped[str] = mapped_column(String(32), index=True)
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(32), default="open")
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 def make_engine(url: str) -> Engine:

@@ -1,0 +1,50 @@
+{
+  "customers": {
+    "external_id": "customerId",
+    "email": "emailAddress",
+    "full_name": "fullName",
+    "phone": "phoneNumber",
+    "country": "countryCode",
+    "status": {
+      "source": "accountStatus",
+      "value_map": {
+        "Active": "active",
+        "Inactive": "inactive",
+        "Pending": "pending",
+        "active": "active"
+      }
+    },
+    "created_at": "createdOn"
+  },
+  "orders": {
+    "external_id": "orderId",
+    "customer_external_id": "customerId",
+    "order_date": "orderedAt",
+    "currency": "currencyCode",
+    "total_amount": "orderTotal",
+    "status": {
+      "source": "orderStatus",
+      "value_map": {
+        "Confirmed": "confirmed",
+        "Shipped": "shipped",
+        "Delivered": "delivered",
+        "cancelled": "cancelled"
+      }
+    }
+  },
+  "transactions": {
+    "external_id": "txnId",
+    "order_external_id": "orderId",
+    "amount": "txnAmount",
+    "currency": "currencyCode",
+    "transaction_date": "txnDate",
+    "payment_method": {
+      "source": "method",
+      "value_map": {"Card": "card", "ACH": "ach", "Wire": "wire", "card": "card"}
+    },
+    "status": {
+      "source": "txnStatus",
+      "value_map": {"Posted": "posted", "Pending": "pending", "Failed": "failed"}
+    }
+  }
+}

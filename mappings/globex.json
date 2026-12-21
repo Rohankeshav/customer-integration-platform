@@ -1,0 +1,28 @@
+{
+  "customers": {
+    "external_id": "cust_id",
+    "email": "email",
+    "full_name": {"source": "name", "transform": "last_comma_first"},
+    "phone": "mobile",
+    "country": "country",
+    "status": "status",
+    "created_at": "signup_date"
+  },
+  "orders": {
+    "external_id": "order_id",
+    "customer_external_id": "cust_id",
+    "order_date": "order_date",
+    "currency": "ccy",
+    "total_amount": {"source": "amount", "transform": "eu_money"},
+    "status": "status"
+  },
+  "transactions": {
+    "external_id": "payment_id",
+    "order_external_id": "order_id",
+    "amount": {"source": "amount", "transform": "eu_money"},
+    "currency": "ccy",
+    "transaction_date": "paid_on",
+    "payment_method": "pay_method",
+    "status": "status"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "customers": {
+    "external_id": "id",
+    "email": "mail",
+    "full_name": "nm",
+    "phone": "ph",
+    "country": "ctry",
+    "status": {
+      "source": "st",
+      "value_map": {"A": "active", "I": "inactive", "active": "active", "inactive": "inactive"}
+    },
+    "created_at": "dt"
+  },
+  "orders": {
+    "external_id": "oid",
+    "customer_external_id": "cid",
+    "order_date": "odt",
+    "currency": "cur",
+    "total_amount": "amt",
+    "status": "st"
+  },
+  "transactions": {
+    "external_id": "tid",
+    "order_external_id": "oid",
+    "amount": "amt",
+    "currency": "cur",
+    "transaction_date": "tdt",
+    "payment_method": {"source": "pm", "default": "other"},
+    "status": "st"
+  }
+}
