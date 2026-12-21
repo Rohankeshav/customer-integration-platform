@@ -11,6 +11,8 @@ Tables:
   - `api_keys`: hashed tenant API keys
   - `connection_secrets`: Fernet-encrypted credentials, never stored in config
   - `audit_logs`: config changes and syncs
+  - `processed_events`: webhook/event ids already applied (idempotency)
+  - `sync_cursors`: incremental pull position per connection
 
 The schema itself is created and changed by Alembic migrations (`alembic/versions/`),
 never by the app at startup.
@@ -310,6 +312,42 @@ class AuditLog(Base):
     details: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ProcessedEvent(Base):
+    """One webhook (or other) event id that has already been applied."""
+
+    __tablename__ = "processed_events"
+    __table_args__ = (
+        UniqueConstraint("connection_id", "event_id", name="uq_processed_events_connection_event"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), index=True
+    )
+    event_id: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class SyncCursor(Base):
+    """Where the next incremental sync should resume for a connection."""
+
+    __tablename__ = "sync_cursors"
+    __table_args__ = (UniqueConstraint("connection_id", name="uq_sync_cursors_connection_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), index=True
+    )
+    cursor: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
 

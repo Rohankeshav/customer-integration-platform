@@ -11,11 +11,12 @@ import hashlib
 import json
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cip.connectors.base import ConnectorError
 from cip.connectors.factory import build_connector
-from cip.db import Connection, ConnectionStatus, RawPayload, SyncRun, SyncRunStatus
+from cip.db import Connection, ConnectionStatus, RawPayload, SyncCursor, SyncRun, SyncRunStatus
 
 
 def payload_sha256(payload: dict[str, Any]) -> str:
@@ -45,6 +46,12 @@ def run_sync(
     session.flush()
 
     try:
+        cursor_row = session.scalar(
+            select(SyncCursor).where(SyncCursor.connection_id == connection.id)
+        )
+        original_config = connection.config
+        if cursor_row and cursor_row.cursor:
+            connection.config = {**(connection.config or {}), "start_cursor": cursor_row.cursor}
         connector = build_connector(
             connection,
             uploaded=uploaded,
@@ -53,6 +60,7 @@ def run_sync(
             sleeper=sleeper,
             secrets=secrets,
         )
+        connection.config = original_config
         count = 0
         for record in connector.fetch():
             session.add(
@@ -71,6 +79,21 @@ def run_sync(
         run.records_fetched = count
         run.status = SyncRunStatus.SUCCEEDED.value
         connection.status = ConnectionStatus.ACTIVE.value
+        last_cursor = getattr(connector, "last_cursor", None)
+        if last_cursor:
+            row = session.scalar(
+                select(SyncCursor).where(SyncCursor.connection_id == connection.id)
+            )
+            if row is None:
+                session.add(
+                    SyncCursor(
+                        tenant_id=connection.tenant_id,
+                        connection_id=connection.id,
+                        cursor=str(last_cursor),
+                    )
+                )
+            else:
+                row.cursor = str(last_cursor)
     except ConnectorError as exc:
         run.status = SyncRunStatus.FAILED.value
         run.error_message = str(exc)

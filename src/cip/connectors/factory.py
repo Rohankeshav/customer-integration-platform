@@ -27,7 +27,12 @@ def build_connector(
         headers = dict(config.get("headers") or {})
         headers.update(secrets.get("headers") or {})
         config["headers"] = headers
-        return RestConnector(config, client=rest_client, sleeper=sleeper)
+        return RestConnector(
+            config,
+            client=rest_client,
+            sleeper=sleeper,
+            start_cursor=config.get("start_cursor"),
+        )
     if kind == ConnectorType.CSV.value:
         return CsvConnector(config, uploaded=uploaded)
     if kind == ConnectorType.SFTP.value:
