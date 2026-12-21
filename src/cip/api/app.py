@@ -33,7 +33,7 @@ def create_app(
     app = FastAPI(
         title="cip",
         description="Multi-tenant customer data integration platform.",
-        version="0.6.0",
+        version="0.7.0",
     )
     app.add_middleware(
         CORSMiddleware,

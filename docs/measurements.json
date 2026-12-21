@@ -1,0 +1,102 @@
+{
+  "recorded_at": "2026-12-20T18:47:39Z",
+  "machine": {
+    "os": "Linux 6.12.120+ (x86_64)",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpu_count": "4",
+    "memory": "15.63 GiB MemTotal",
+    "python": "3.12.3",
+    "hostname": "cursor"
+  },
+  "database": "PostgreSQL via TEST_DATABASE_URL (disposable database)",
+  "git_head": "2ae1327",
+  "seed42": {
+    "tenant": "globex",
+    "source": "seed-42 globex CSV (customers, orders, transactions)",
+    "records_fetched": 231,
+    "sync_seconds": 0.04295883700001468,
+    "sync_records_per_minute": 322634.43258473836,
+    "map_accepted": 228,
+    "map_quarantined": 3,
+    "map_seconds": 0.2143557150000106,
+    "map_records_per_minute": 64658.87788435831,
+    "sync_and_map_seconds": 0.2573145520000253,
+    "sync_and_map_records_per_minute": 53864.034864218
+  },
+  "throughput": {
+    "source": "5000 synthetic valid customer CSV rows (not the messy fixture)",
+    "records_fetched": 5000,
+    "sync_seconds": 0.6265037499999835,
+    "sync_records_per_minute": 478847.89197192824,
+    "map_accepted": 5000,
+    "map_quarantined": 0,
+    "map_seconds": 4.370799464999891,
+    "sync_and_map_seconds": 4.997303214999874,
+    "sync_and_map_records_per_minute": 60032.37888377912
+  },
+  "bad_records": {
+    "raw_records": 578,
+    "quarantined": 14,
+    "quarantine_with_reason": 14,
+    "share_quarantined": 0.02422145328719723,
+    "share_quarantine_explained": 1.0,
+    "injected_defects": 14,
+    "injected_caught": 14,
+    "injected_missed": [],
+    "share_injected_caught": 1.0,
+    "per_tenant": [
+      {
+        "tenant": "acme",
+        "raw_records": 211,
+        "accepted": 202,
+        "quarantined": 9,
+        "quarantine_with_reason": 9
+      },
+      {
+        "tenant": "globex",
+        "raw_records": 231,
+        "accepted": 228,
+        "quarantined": 3,
+        "quarantine_with_reason": 3
+      },
+      {
+        "tenant": "initech",
+        "raw_records": 136,
+        "accepted": 134,
+        "quarantined": 2,
+        "quarantine_with_reason": 2
+      }
+    ]
+  },
+  "onboarding": {
+    "method": "scripted FastAPI TestClient calls; the REST sync fetched the demo source over local HTTP",
+    "steps": [
+      "POST /tenants (admin key)",
+      "POST /tenants/{slug}/connections (REST to demo source)",
+      "PUT /connections/{id}/mapping",
+      "POST /connections/{id}/sync",
+      "POST /connections/{id}/map",
+      "GET /connections/{id}/quarantine"
+    ],
+    "step_count": 6,
+    "seconds": 0.3733608000000004,
+    "records_fetched": 211,
+    "accepted": 202,
+    "quarantined": 9,
+    "note": "Wall-clock time for the scripted API path on this machine. It is not a measurement of a human operator using the admin UI."
+  },
+  "webhooks": {
+    "deliveries": 5,
+    "accepted": 1,
+    "duplicate_responses": 4,
+    "raw_payloads_stored": 1,
+    "seconds": 0.043137914999988425,
+    "statuses": [
+      "accepted",
+      "duplicate",
+      "duplicate",
+      "duplicate",
+      "duplicate"
+    ]
+  }
+}
