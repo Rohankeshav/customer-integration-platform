@@ -1,0 +1,20 @@
+:root {
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  color: #1b1f24;
+  background: #f4f1ea;
+}
+body { margin: 0; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+h1 { margin-top: 0; }
+.row { display: flex; gap: 16px; flex-wrap: wrap; }
+.card { background: white; border: 1px solid #d9d3c5; border-radius: 8px; padding: 16px; flex: 1; min-width: 280px; }
+label { display: block; font-size: 12px; margin-bottom: 4px; }
+input, textarea, button, select { font: inherit; }
+input, textarea, select { width: 100%; box-sizing: border-box; padding: 6px 8px; }
+textarea { min-height: 180px; font-family: ui-monospace, monospace; font-size: 12px; }
+button { padding: 6px 10px; cursor: pointer; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { border-bottom: 1px solid #eee; text-align: left; padding: 6px; vertical-align: top; }
+.muted { color: #667; }
+.error { color: #9b1c1c; }
+.ok { color: #0f6b3a; }
