@@ -1,8 +1,8 @@
-# docker compose up -d db    ->  Postgres on localhost:5432
+# docker compose up -d db sftp
+#   Postgres on localhost:5432, SFTP on localhost:2222 (user cip / password cip)
 #
 # Settings come from your shell or a .env file next to this one (see .env.example).
-# M1 ships the database only; the API runs locally via `uv run cip-api` against it.
-# Later milestones add API, worker, SFTP, and admin UI services here.
+# The API still runs on the host via `uv run cip-api`.
 
 services:
   db:
@@ -21,5 +21,14 @@ services:
       timeout: 3s
       retries: 10
 
+  sftp:
+    image: atmoz/sftp:alpine
+    command: cip:cip:::upload
+    ports:
+      - "2222:22"
+    volumes:
+      - sftpdata:/home/cip/upload
+
 volumes:
   pgdata:
+  sftpdata:
