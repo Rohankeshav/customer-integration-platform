@@ -32,6 +32,7 @@ def run_sync(
     sftp_client: Any = None,
     sleeper: Any = None,
     trigger: str = "manual",
+    secrets: dict[str, Any] | None = None,
 ) -> SyncRun:
     run = SyncRun(
         tenant_id=connection.tenant_id,
@@ -50,6 +51,7 @@ def run_sync(
             rest_client=rest_client,
             sftp_client=sftp_client,
             sleeper=sleeper,
+            secrets=secrets,
         )
         count = 0
         for record in connector.fetch():

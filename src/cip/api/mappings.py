@@ -7,8 +7,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cip.api.deps import get_session
-from cip.db import CanonicalRecord, Connection, MappingConfig, QuarantineRecord
+from cip.api.deps import get_current_tenant, get_session
+from cip.api.syncs import connection_for_tenant
+from cip.audit import write_audit
+from cip.db import CanonicalRecord, MappingConfig, QuarantineRecord, Tenant
 from cip.mapping import MappingError, map_raw_payloads
 
 router = APIRouter()
@@ -51,18 +53,14 @@ class QuarantineOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-def _connection(session: Session, connection_id: int) -> Connection:
-    connection = session.get(Connection, connection_id)
-    if connection is None:
-        raise HTTPException(status_code=404, detail="connection not found")
-    return connection
-
-
 @router.put("/connections/{connection_id}/mapping", response_model=MappingOut)
 def put_mapping(
-    connection_id: int, body: MappingBody, session: Session = Depends(get_session)
+    connection_id: int,
+    body: MappingBody,
+    session: Session = Depends(get_session),
+    tenant: Tenant = Depends(get_current_tenant),
 ) -> MappingConfig:
-    connection = _connection(session, connection_id)
+    connection = connection_for_tenant(session, connection_id, tenant)
     mapping = session.scalar(
         select(MappingConfig).where(MappingConfig.connection_id == connection_id)
     )
@@ -75,14 +73,25 @@ def put_mapping(
         session.add(mapping)
     else:
         mapping.config = body.config
+    write_audit(
+        session,
+        tenant_id=tenant.id,
+        actor=f"tenant:{tenant.slug}",
+        action="mapping.update",
+        details={"connection_id": connection_id},
+    )
     session.commit()
     session.refresh(mapping)
     return mapping
 
 
 @router.get("/connections/{connection_id}/mapping", response_model=MappingOut)
-def get_mapping(connection_id: int, session: Session = Depends(get_session)) -> MappingConfig:
-    _connection(session, connection_id)
+def get_mapping(
+    connection_id: int,
+    session: Session = Depends(get_session),
+    tenant: Tenant = Depends(get_current_tenant),
+) -> MappingConfig:
+    connection_for_tenant(session, connection_id, tenant)
     mapping = session.scalar(
         select(MappingConfig).where(MappingConfig.connection_id == connection_id)
     )
@@ -92,8 +101,12 @@ def get_mapping(connection_id: int, session: Session = Depends(get_session)) -> 
 
 
 @router.post("/connections/{connection_id}/map", response_model=MapResult)
-def map_connection(connection_id: int, session: Session = Depends(get_session)) -> MapResult:
-    connection = _connection(session, connection_id)
+def map_connection(
+    connection_id: int,
+    session: Session = Depends(get_session),
+    tenant: Tenant = Depends(get_current_tenant),
+) -> MapResult:
+    connection = connection_for_tenant(session, connection_id, tenant)
     mapping = session.scalar(
         select(MappingConfig).where(MappingConfig.connection_id == connection_id)
     )
@@ -108,19 +121,31 @@ def map_connection(connection_id: int, session: Session = Depends(get_session)) 
         )
     except MappingError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    write_audit(
+        session,
+        tenant_id=tenant.id,
+        actor=f"tenant:{tenant.slug}",
+        action="mapping.run",
+        details={"connection_id": connection_id, **counts},
+    )
     session.commit()
     return MapResult(**counts)
 
 
 @router.get("/connections/{connection_id}/canonical", response_model=list[CanonicalOut])
 def list_canonical(
-    connection_id: int, session: Session = Depends(get_session)
+    connection_id: int,
+    session: Session = Depends(get_session),
+    tenant: Tenant = Depends(get_current_tenant),
 ) -> list[CanonicalRecord]:
-    _connection(session, connection_id)
+    connection_for_tenant(session, connection_id, tenant)
     return list(
         session.scalars(
             select(CanonicalRecord)
-            .where(CanonicalRecord.connection_id == connection_id)
+            .where(
+                CanonicalRecord.connection_id == connection_id,
+                CanonicalRecord.tenant_id == tenant.id,
+            )
             .order_by(CanonicalRecord.id)
         )
     )
@@ -128,13 +153,18 @@ def list_canonical(
 
 @router.get("/connections/{connection_id}/quarantine", response_model=list[QuarantineOut])
 def list_quarantine(
-    connection_id: int, session: Session = Depends(get_session)
+    connection_id: int,
+    session: Session = Depends(get_session),
+    tenant: Tenant = Depends(get_current_tenant),
 ) -> list[QuarantineRecord]:
-    _connection(session, connection_id)
+    connection_for_tenant(session, connection_id, tenant)
     return list(
         session.scalars(
             select(QuarantineRecord)
-            .where(QuarantineRecord.connection_id == connection_id)
+            .where(
+                QuarantineRecord.connection_id == connection_id,
+                QuarantineRecord.tenant_id == tenant.id,
+            )
             .order_by(QuarantineRecord.id)
         )
     )
